@@ -12,7 +12,6 @@ from typing import AsyncIterator
 from snowflake_mcp_server.config import ServerConfig, get_config
 from snowflake_mcp_server.utils.async_database import (
     get_isolated_database_ops,
-    get_transactional_database_ops,
 )
 from snowflake_mcp_server.utils.request_context import request_context
 from snowflake_mcp_server.utils.snowflake_conn import SnowflakeConfig

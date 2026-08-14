@@ -4,6 +4,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 from cryptography.hazmat.primitives.asymmetric import rsa
+
 from snowflake_mcp_server.utils.snowflake_conn import (
     AuthType,
     SnowflakeConfig,

@@ -300,7 +300,7 @@ class ResultOutputHandler:
                 test_path = Path(location)
                 if test_path.is_file():
                     return False, f"location '{location}' is a file, not a directory"
-            except (OSError, ValueError) as e:
+            except (OSError, ValueError):
                 return False, f"Invalid location path: {location}"
         
         # Validate filename if provided
@@ -316,7 +316,7 @@ class ResultOutputHandler:
                 if filename.upper() in reserved_names:
                     return False, f"filename '{filename}' is a reserved name"
                 
-            except Exception as e:
+            except Exception:
                 return False, f"Invalid filename: {filename}"
         
         return True, None

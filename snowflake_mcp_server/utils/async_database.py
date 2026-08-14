@@ -97,8 +97,6 @@ class AsyncDatabaseOperations:
         """Execute query with managed cursor."""
         try:
             async with self.cursor_manager.cursor() as cursor:
-                loop = asyncio.get_event_loop()
-                
                 # Use managed cursor methods
                 await cursor.execute(query)
                 results = await cursor.fetchall()
@@ -112,8 +110,6 @@ class AsyncDatabaseOperations:
         """Execute a query and return first result."""
         try:
             async with self.cursor_manager.cursor() as cursor:
-                loop = asyncio.get_event_loop()
-                
                 # Use managed cursor methods
                 await cursor.execute(query)
                 result = await cursor.fetchone()
