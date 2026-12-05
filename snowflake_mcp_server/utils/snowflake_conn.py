@@ -18,10 +18,9 @@ import contextlib
 import os
 import threading
 import time
-import warnings
 from datetime import datetime, timedelta
 from enum import Enum
-from typing import TYPE_CHECKING, Any, Dict, Iterator, List, Optional, Tuple
+from typing import Any, Dict, Iterator, List, Optional, Tuple
 
 import snowflake.connector
 from cryptography.hazmat.backends import default_backend
@@ -31,15 +30,13 @@ from pydantic import BaseModel, ValidationInfo, field_validator
 from snowflake.connector import SnowflakeConnection
 from snowflake.connector.errors import DatabaseError, OperationalError
 
-if TYPE_CHECKING:
-    from .async_pool import AsyncConnectionPool
-
 
 class AuthType(str, Enum):
     """Authentication types for Snowflake."""
 
     PRIVATE_KEY = "private_key"
     EXTERNAL_BROWSER = "external_browser"
+    OAUTH = "oauth"
 
 
 class SnowflakeConfig(BaseModel):
@@ -55,6 +52,9 @@ class SnowflakeConfig(BaseModel):
         None  # Renamed from schema to avoid conflict with BaseModel
     )
     role: Optional[str] = None
+    # OAuth fields
+    oauth_client_id: Optional[str] = None
+    oauth_client_secret: Optional[str] = None
 
     @field_validator("private_key_path")
     @classmethod
@@ -67,6 +67,17 @@ class SnowflakeConfig(BaseModel):
             raise ValueError(
                 "private_key_path is required when auth_type is PRIVATE_KEY"
             )
+        return v
+
+    @field_validator("oauth_client_id")
+    @classmethod
+    def validate_oauth_client_id(
+        cls, v: Optional[str], info: ValidationInfo
+    ) -> Optional[str]:
+        """Validate that oauth_client_id is provided when auth_type is OAUTH."""
+        values = info.data
+        if values.get("auth_type") == AuthType.OAUTH and not v:
+            raise ValueError("oauth_client_id is required when auth_type is oauth")
         return v
 
 
@@ -165,9 +176,9 @@ class SnowflakeConnectionManager:
 
             # At this point, self._connection should never be None because
             # _connect() would have either set it or raised an exception
-            assert (
-                self._connection is not None
-            ), "Connection is None after connect attempt"
+            assert self._connection is not None, (
+                "Connection is None after connect attempt"
+            )
             return self._connection
 
     def is_healthy(self) -> Tuple[bool, Optional[str]]:
@@ -280,11 +291,14 @@ class SnowflakeConnectionManager:
 
 
 def get_snowflake_connection(config: SnowflakeConfig) -> SnowflakeConnection:
-    """Create a connection to Snowflake using key pair or external browser auth."""
+    """Create a connection to Snowflake using key pair, browser, or OAuth auth."""
     conn_params: Dict[str, Any] = {
         "account": config.account,
-        "user": config.user,
     }
+
+    # For non-OAuth auth, user is required
+    if config.auth_type != AuthType.OAUTH:
+        conn_params["user"] = config.user
 
     # Set authentication parameters based on auth_type
     if config.auth_type == AuthType.PRIVATE_KEY:
@@ -296,6 +310,23 @@ def get_snowflake_connection(config: SnowflakeConfig) -> SnowflakeConnection:
         conn_params["private_key"] = private_key
     elif config.auth_type == AuthType.EXTERNAL_BROWSER:
         conn_params["authenticator"] = "externalbrowser"
+    elif config.auth_type == AuthType.OAUTH:
+        if not config.oauth_client_id or not config.oauth_client_secret:
+            raise ValueError(
+                "oauth_client_id and oauth_client_secret are required for OAuth authentication"
+            )
+        account_url = f"https://{config.account}.snowflakecomputing.com"
+        scope_parts = ["refresh_token"]
+        if config.role:
+            scope_parts.append(f"session:role:{config.role}")
+        conn_params["authenticator"] = "OAUTH_AUTHORIZATION_CODE"
+        conn_params["oauth_client_id"] = config.oauth_client_id
+        conn_params["oauth_client_secret"] = config.oauth_client_secret
+        conn_params["oauth_authorization_url"] = f"{account_url}/oauth/authorize"
+        conn_params["oauth_token_request_url"] = f"{account_url}/oauth/token-request"
+        conn_params["oauth_scope"] = " ".join(scope_parts)
+        conn_params["oauth_redirect_uri"] = "http://localhost:49731"
+        conn_params["oauth_enable_refresh_token"] = True
 
     # Add optional connection parameters
     if config.warehouse:
@@ -322,52 +353,18 @@ async def test_connection_health(connection: SnowflakeConnection) -> bool:
     """Test if a connection is healthy asynchronously."""
     try:
         loop = asyncio.get_event_loop()
-        
+
         def _test_connection() -> bool:
             cursor = connection.cursor()
             cursor.execute("SELECT 1")
             result = cursor.fetchone()
             cursor.close()
             return result is not None
-        
+
         return await loop.run_in_executor(None, _test_connection)
     except Exception:
         return False
 
 
-class LegacyConnectionManager:
-    """Legacy connection manager for backwards compatibility."""
-    
-    def __init__(self) -> None:
-        self._pool: Optional["AsyncConnectionPool"] = None
-        self._config: Optional[SnowflakeConfig] = None
-    
-    def initialize(self, config: SnowflakeConfig) -> None:
-        """Initialize with async pool."""
-        self._config = config
-        # Pool initialization happens asynchronously
-    
-    async def get_async_connection(self) -> Any:
-        """Get connection from async pool."""
-        if self._pool is None:
-            from .async_pool import get_connection_pool
-            self._pool = await get_connection_pool()
-        
-        return self._pool.acquire()
-    
-    def get_connection(self) -> SnowflakeConnection:
-        """Legacy sync method - deprecated."""
-        warnings.warn(
-            "Synchronous get_connection is deprecated. Use get_async_connection().",
-            DeprecationWarning,
-            stacklevel=2
-        )
-        # Fallback implementation for compatibility
-        if self._config is None:
-            raise ValueError("Connection manager not initialized")
-        return get_snowflake_connection(self._config)
-
-
 # Create a singleton instance for convenience
 connection_manager = SnowflakeConnectionManager()
-legacy_connection_manager = LegacyConnectionManager()
