@@ -39,6 +39,7 @@ logger = logging.getLogger(__name__)
 
 # --- Lifespan: initialize/teardown Snowflake connection pool ---
 
+
 @asynccontextmanager
 async def lifespan(server: FastMCP) -> AsyncIterator[None]:
     """Initialize Snowflake connection pool on startup, close on shutdown."""
@@ -81,7 +82,9 @@ async def lifespan(server: FastMCP) -> AsyncIterator[None]:
             connection_timeout=pool_config.connection_timeout,
         )
         await initialize_connection_pool(snowflake_config, pool_config_deferred)
-        logger.info("Snowflake connection pool initialized (OAuth — connections deferred to first use)")
+        logger.info(
+            "Snowflake connection pool initialized (OAuth — connections deferred to first use)"
+        )
     else:
         await initialize_connection_pool(snowflake_config, pool_config)
         logger.info("Snowflake connection pool initialized")
@@ -106,6 +109,7 @@ mcp = FastMCP(
 
 # --- Health endpoint ---
 
+
 @mcp.custom_route("/health", methods=["GET"])
 async def health_check(request):
     """Health check endpoint for PM2 monitoring."""
@@ -113,11 +117,13 @@ async def health_check(request):
 
     from starlette.responses import JSONResponse
 
-    return JSONResponse({
-        "status": "healthy",
-        "version": "1.0.0",
-        "timestamp": time.strftime("%Y-%m-%d %H:%M:%S UTC", time.gmtime()),
-    })
+    return JSONResponse(
+        {
+            "status": "healthy",
+            "version": "1.0.0",
+            "timestamp": time.strftime("%Y-%m-%d %H:%M:%S UTC", time.gmtime()),
+        }
+    )
 
 
 # --- Tool annotations (all tools are read-only) ---
@@ -130,6 +136,7 @@ READONLY_ANNOTATIONS = {
 
 
 # --- Tool Definitions ---
+
 
 @mcp.tool(
     annotations=READONLY_ANNOTATIONS,
@@ -156,12 +163,16 @@ async def list_views(
     database: Annotated[str, Field(description="The database name")],
     schema: Annotated[
         Optional[str],
-        Field(description="The schema name (optional, uses current schema if not provided)"),
+        Field(
+            description="The schema name (optional, uses current schema if not provided)"
+        ),
     ] = None,
 ) -> str:
     """List all views in a specified database and schema."""
     try:
-        async with request_context("list_views", {"database": database}, "fastmcp") as ctx:
+        async with request_context(
+            "list_views", {"database": database}, "fastmcp"
+        ) as ctx:
             async with get_isolated_database_ops(ctx) as db_ops:
                 await db_ops.use_database_isolated(database)
 
@@ -249,7 +260,9 @@ async def describe_view(
                     result += f"\n### View Definition:\n```sql\n{view_ddl}\n```"
                     return result
                 else:
-                    return f"View {full_view_name} not found or you don't have permission."
+                    return (
+                        f"View {full_view_name} not found or you don't have permission."
+                    )
     except ToolError:
         raise
     except Exception as e:
@@ -294,7 +307,9 @@ async def query_view(
                 )
 
                 if rows:
-                    result = f"## Data from {full_view_name} (Showing {len(rows)} rows)\n\n"
+                    result = (
+                        f"## Data from {full_view_name} (Showing {len(rows)} rows)\n\n"
+                    )
                     result += "| " + " | ".join(column_names) + " |\n"
                     result += "| " + " | ".join(["---" for _ in column_names]) + " |\n"
 
@@ -346,7 +361,9 @@ async def execute_query(
     ] = None,
     format: Annotated[
         Optional[str],
-        Field(description="File format: 'csv' or 'json'. Only used when output is 'file'"),
+        Field(
+            description="File format: 'csv' or 'json'. Only used when output is 'file'"
+        ),
     ] = None,
     location: Annotated[
         Optional[str],
@@ -417,16 +434,36 @@ async def execute_query(
             if use_transaction:
                 async with get_transactional_database_ops(ctx) as db_ops:
                     return await _execute_with_output(
-                        query, db_ops, output_handler, output, format,
-                        location, filename, ctx, database, schema,
-                        limit, use_transaction, auto_commit,
+                        query,
+                        db_ops,
+                        output_handler,
+                        output,
+                        format,
+                        location,
+                        filename,
+                        ctx,
+                        database,
+                        schema,
+                        limit,
+                        use_transaction,
+                        auto_commit,
                     )
             else:
                 async with get_isolated_database_ops(ctx) as db_ops:
                     return await _execute_with_output(
-                        query, db_ops, output_handler, output, format,
-                        location, filename, ctx, database, schema,
-                        limit, use_transaction, auto_commit,
+                        query,
+                        db_ops,
+                        output_handler,
+                        output,
+                        format,
+                        location,
+                        filename,
+                        ctx,
+                        database,
+                        schema,
+                        limit,
+                        use_transaction,
+                        auto_commit,
                     )
     except ToolError:
         raise
@@ -436,9 +473,19 @@ async def execute_query(
 
 
 async def _execute_with_output(
-    query, db_ops, output_handler, output_mode, file_format,
-    location, filename, request_ctx, database, schema,
-    limit_rows, use_transaction, auto_commit,
+    query,
+    db_ops,
+    output_handler,
+    output_mode,
+    file_format,
+    location,
+    filename,
+    request_ctx,
+    database,
+    schema,
+    limit_rows,
+    use_transaction,
+    auto_commit,
 ) -> str:
     """Execute query with smart output handling. Returns formatted string."""
     if database:
@@ -449,14 +496,19 @@ async def _execute_with_output(
     current_db, current_schema = await db_ops.get_current_context()
 
     original_query = query
-    if output_mode == "screen" or (output_mode == "auto" and "LIMIT " not in query.upper()):
+    if output_mode == "screen" or (
+        output_mode == "auto" and "LIMIT " not in query.upper()
+    ):
         query_upper = query.strip().upper()
-        if (query_upper.startswith("SELECT") or query_upper.startswith("WITH")) and "LIMIT " not in query_upper:
+        if (
+            query_upper.startswith("SELECT") or query_upper.startswith("WITH")
+        ) and "LIMIT " not in query_upper:
             query = query.rstrip().rstrip(";")
             query = f"{query} LIMIT {limit_rows};"
 
     use_file, reasoning = await output_handler.estimator.should_use_file_output(
-        original_query, db_ops,
+        original_query,
+        db_ops,
         force_output=None if output_mode == "auto" else output_mode,
     )
 
@@ -482,7 +534,9 @@ async def _execute_with_output(
         )
     else:
         if use_transaction:
-            rows, column_names = await db_ops.execute_with_transaction(query, auto_commit)
+            rows, column_names = await db_ops.execute_with_transaction(
+                query, auto_commit
+            )
         else:
             rows, column_names = await db_ops.execute_query_isolated(query)
 

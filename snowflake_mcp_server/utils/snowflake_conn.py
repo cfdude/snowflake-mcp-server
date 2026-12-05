@@ -77,9 +77,7 @@ class SnowflakeConfig(BaseModel):
         """Validate that oauth_client_id is provided when auth_type is OAUTH."""
         values = info.data
         if values.get("auth_type") == AuthType.OAUTH and not v:
-            raise ValueError(
-                "oauth_client_id is required when auth_type is oauth"
-            )
+            raise ValueError("oauth_client_id is required when auth_type is oauth")
         return v
 
 
@@ -178,9 +176,9 @@ class SnowflakeConnectionManager:
 
             # At this point, self._connection should never be None because
             # _connect() would have either set it or raised an exception
-            assert (
-                self._connection is not None
-            ), "Connection is None after connect attempt"
+            assert self._connection is not None, (
+                "Connection is None after connect attempt"
+            )
             return self._connection
 
     def is_healthy(self) -> Tuple[bool, Optional[str]]:
@@ -355,14 +353,14 @@ async def test_connection_health(connection: SnowflakeConnection) -> bool:
     """Test if a connection is healthy asynchronously."""
     try:
         loop = asyncio.get_event_loop()
-        
+
         def _test_connection() -> bool:
             cursor = connection.cursor()
             cursor.execute("SELECT 1")
             result = cursor.fetchone()
             cursor.close()
             return result is not None
-        
+
         return await loop.run_in_executor(None, _test_connection)
     except Exception:
         return False

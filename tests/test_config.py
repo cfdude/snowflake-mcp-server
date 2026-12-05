@@ -20,6 +20,7 @@ def _minimal_env():
 def reset_config_cache():
     """Reset the global config cache between tests."""
     import snowflake_mcp_server.config as cfg
+
     cfg._config = None
     yield
     cfg._config = None

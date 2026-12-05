@@ -94,7 +94,13 @@ class SecurityConfig(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="")
 
     allowed_sql_commands: List[str] = [
-        "select", "show", "describe", "explain", "with", "union", "use",
+        "select",
+        "show",
+        "describe",
+        "explain",
+        "with",
+        "union",
+        "use",
     ]
     readonly_mode: bool = True
 
@@ -152,7 +158,9 @@ class ServerConfig(BaseSettings):
     environment: str = "production"
     app_version: str = "1.0.0"
 
-    snowflake: SnowflakeConnectionConfig = Field(default_factory=SnowflakeConnectionConfig)
+    snowflake: SnowflakeConnectionConfig = Field(
+        default_factory=SnowflakeConnectionConfig
+    )
     pool: ConnectionPoolConfig = Field(default_factory=ConnectionPoolConfig)
     http: HttpServerConfig = Field(default_factory=HttpServerConfig)
     performance: PerformanceConfig = Field(default_factory=PerformanceConfig)

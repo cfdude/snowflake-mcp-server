@@ -10,6 +10,7 @@ class TestGetSnowflakeConfig:
     def test_returns_config_from_env(self):
         """get_snowflake_config returns a SnowflakeConfig from env."""
         import snowflake_mcp_server.config as cfg
+
         cfg._config = None
 
         env = {
