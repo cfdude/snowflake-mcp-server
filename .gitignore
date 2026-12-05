@@ -170,3 +170,6 @@ query_results/
 # MCPB bundles (generated, built to Desktop)
 *.mcpb
 *.dxt
+
+# Claude Desktop extension manifest: holds local credentials and config, keep out of git
+manifest.json
